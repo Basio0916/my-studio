@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "osascript -e 'display notification \"Owner承認待ち\" with title \"🎬 My Studio\" sound name \"Glass\"'"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -406,12 +406,9 @@ Task("Documentation", "実装された機能のドキュメントを作成して
 
 **重要**: 各フェーズ完了時に必ず以下を実行：
 
-**Step 1**: デスクトップ通知を送信（Ownerに承認待ちを知らせる）
-```
-Bash: osascript -e 'display notification "Phase X 完了。承認してください。" with title "🎬 My Studio" subtitle "Owner承認待ち" sound name "Glass"'
-```
+**通知**: AskUserQuestion 呼び出し時に `.claude/settings.json` の PreToolExecution フックでデスクトップ通知が自動送信されます。
 
-**Step 2**: 承認を求める
+**承認を求める**:
 ```
 AskUserQuestion({
   questions: [{
