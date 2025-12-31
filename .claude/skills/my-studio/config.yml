@@ -185,3 +185,30 @@ execution_constraints:
   # 実装フェーズはタスク分割に基づいて並列化可能
   parallel_phases:
     - implement
+
+# Spec管理設定
+spec_management:
+  enabled: true
+
+  # 保存先ディレクトリ（SKILL.mdからの相対パス）
+  specs_dir: "specs"
+
+  # Slug生成設定
+  slug:
+    method: english_translation  # english_translation | transliteration | manual
+    max_length: 50               # slug最大文字数
+
+  # 自動復帰検出
+  auto_recovery:
+    enabled: true
+    on_startup: true             # 起動時に未完了Specを検出
+    prompt_user: true            # Ownerに復帰を提案
+
+  # 保存タイミング
+  save_timing:
+    on_phase_complete: true      # フェーズ完了時に保存
+    on_approval: true            # 承認時に保存
+
+  # 履歴保持
+  history:
+    keep_all: true               # 全履歴を保持

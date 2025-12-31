@@ -21,6 +21,115 @@ description: |
 
 設定は [config.yml](config.yml) を参照してください。
 
+## Spec管理
+
+開発の進捗とフェーズ成果物を永続化し、セッション間で復帰可能にします。
+
+### ディレクトリ構造
+
+```
+specs/{slug}/
+├── progress.yml      # 進捗管理（YAML）
+├── requirements.md   # 要件定義書
+├── design.md         # 設計書
+├── implementation.md # 実装レポート
+├── test.md           # テストレポート
+└── complete.md       # 最終レポート
+```
+
+### Slug生成ルール
+
+日本語仕様名を英語に翻訳してslugを生成します。
+- 小文字化 → スペースをハイフンに置換 → 英数字とハイフン以外を除去
+- 例: "セッション復帰機能" → "session-recovery"
+- 例: "ユーザー認証" → "user-authentication"
+
+### progress.yml の構造
+
+```yaml
+spec:
+  name: "仕様名"
+  slug: "spec-slug"
+  created_at: "2025-12-31T10:00:00+09:00"
+  updated_at: "2025-12-31T12:00:00+09:00"
+
+status: in_progress  # not_started | in_progress | completed | cancelled
+current_phase: design
+
+phases:
+  requirements:
+    status: completed
+    output_file: requirements.md
+  design:
+    status: in_progress
+  implement:
+    status: not_started
+  test:
+    status: not_started
+  complete:
+    status: not_started
+
+tasks:  # 設計フェーズ後に追加
+  - id: T-01
+    name: "タスク名"
+    status: completed
+    dependencies: []
+    parallel: true
+
+decisions:  # 重要決定事項
+  - phase: requirements
+    topic: "Slug生成方式"
+    decision: "英語翻訳方式"
+```
+
+### スキーマ定義
+
+詳細なスキーマは [specs/.schema.yml](specs/.schema.yml) を参照してください。
+
+### 手動復帰コマンド
+
+特定のSpecを指定して復帰する場合:
+```
+/my-studio resume {slug}
+/my-studio resume "日本語仕様名"
+```
+
+**復帰処理フロー**:
+```
+1. Glob("specs/*/progress.yml") で対象Specを検索
+2. slug または spec.name が一致するものを特定
+3. progress.yml を読み込み
+4. 完了済みフェーズのSpecファイル（*.md）を順次読み込み
+5. 復帰サマリーを表示
+6. current_phase から処理を再開
+```
+
+### Spec一覧表示コマンド
+
+保存されているSpec一覧を表示:
+```
+/my-studio list
+```
+
+**表示形式**:
+```
+## 📋 Spec一覧
+
+| Slug | 仕様名 | ステータス | 現在フェーズ | 更新日時 |
+|------|--------|----------|------------|---------|
+| session-recovery | セッション復帰機能 | in_progress | implement | 2025-12-31 |
+| user-auth | ユーザー認証 | completed | - | 2025-12-30 |
+```
+
+### Specアーカイブ
+
+完了したSpecをアーカイブに移動（オプション）:
+```
+/my-studio archive {slug}
+```
+
+これにより `specs/{slug}/` が `specs/_archive/{slug}/` に移動されます。
+
 ## 開発フェーズ
 
 詳細は [phases.md](phases.md) を参照してください。
@@ -59,9 +168,51 @@ description: |
 ### 1. タスク受領時
 
 ```
-1. Ownerからタスクを受領
-2. Read tool で config.yml を読み込む
-3. タスクを分析し、Phase 1 を開始
+1. Read tool で config.yml を読み込む
+2. 【復帰検出】未完了Spec検出処理を実行
+   a. Glob("specs/*/progress.yml") で全Specを取得
+   b. 各progress.ymlを Read で読み込み
+   c. status が "in_progress" のSpecをリスト化
+   d. 未完了Specがある場合:
+      AskUserQuestion({
+        questions: [{
+          question: "未完了のSpecが見つかりました。どうしますか？",
+          header: "Spec復帰",
+          options: [
+            { label: "{slug}を再開", description: "{current_phase}から再開" },
+            { label: "新規タスクを開始", description: "新しい開発を始める" }
+          ],
+          multiSelect: false
+        }]
+      })
+3. 復帰を選択した場合:
+   a. 該当Specのprogress.ymlを読み込む
+   b. 完了済みフェーズのSpecファイル（*.md）を読み込む
+   c. decisions[] から重要決定事項を抽出
+   d. 「復帰サマリー」をOwnerに表示
+   e. current_phase から処理を再開
+4. 新規タスクの場合:
+   a. 仕様名からSlugを生成（英語翻訳）
+   b. Bash("mkdir -p specs/{slug}") でディレクトリ作成
+   c. progress.yml を初期化して Write で保存
+   d. Phase 1 を開始
+```
+
+### 復帰サマリーの表示形式
+
+```markdown
+## 🔄 Spec復帰: {spec.name}
+
+### 進捗状況
+- **現在フェーズ**: {current_phase}
+- **完了フェーズ**: {completed_phases}
+- **進捗率**: {progress_percentage}%
+
+### 過去の決定事項
+{decisions をリスト表示}
+
+### 次のアクション
+{current_phase} フェーズを続行します。
 ```
 
 ### 2. Phase 1: Requirements（要件定義）の実行手順
@@ -334,6 +485,24 @@ Task("Implementation T-02", "[タスクT-02の内容]を実装してください
 ...", "general-purpose")
 ```
 
+**Step 1c**: 各タスク完了時の進捗更新【重要】
+```
+# 各 coder（Subagent）が自分のタスク完了時に progress.yml を更新
+# Director は更新しない（並列実行中に途中終了しても完了分が記録される）
+
+# coder への指示に以下を含める:
+# - specs/{slug}/progress.yml のパス
+# - 自分のタスクID（例: T-01）
+
+# coder 側で実行される処理:
+# 1. Read("specs/{slug}/progress.yml")
+# 2. tasks[{task_id}].status = "completed"
+# 3. updated_at = "{ISO8601_timestamp}"
+# 4. Write("specs/{slug}/progress.yml", updated_progress)
+
+# 復帰時は tasks[].status を見て未完了タスクから再開
+```
+
 **Step 2**: 全実装完了後、Reviewerを起動
 ```
 Task("Code Review", "実装されたコードをレビューしてください。
@@ -408,7 +577,7 @@ Task("Documentation", "実装された機能のドキュメントを作成して
 
 **通知**: AskUserQuestion 呼び出し時に `.claude/settings.json` の PreToolExecution フックでデスクトップ通知が自動送信されます。
 
-**承認を求める**:
+**Step 1**: 承認を求める
 ```
 AskUserQuestion({
   questions: [{
@@ -423,6 +592,52 @@ AskUserQuestion({
   }]
 })
 ```
+
+**Step 2**: 承認された場合、Spec保存処理を実行
+```
+# フェーズ成果物をファイルに保存
+Write("specs/{slug}/{phase}.md", phase_report_content)
+
+# progress.yml を更新
+progress.phases.{phase}.status = "completed"
+progress.phases.{phase}.completed_at = "{ISO8601_timestamp}"
+progress.phases.{phase}.approved_by = "owner"
+progress.phases.{phase}.output_file = "{phase}.md"
+progress.current_phase = "{next_phase}"
+progress.updated_at = "{ISO8601_timestamp}"
+
+# 重要な決定事項があれば追記
+progress.decisions.append({
+  phase: "{phase}",
+  timestamp: "{ISO8601_timestamp}",
+  topic: "{決定事項のトピック}",
+  decision: "{決定内容}",
+  rationale: "{理由}"
+})
+
+Write("specs/{slug}/progress.yml", updated_progress)
+```
+
+**Step 3**: 設計フェーズ完了時のみ、タスク分割情報を追加
+```
+# 設計書からタスク分割計画を抽出
+progress.tasks = [
+  { id: "T-01", name: "タスク名", status: "not_started", dependencies: [], parallel: true },
+  { id: "T-02", name: "タスク名", status: "not_started", dependencies: ["T-01"], parallel: false },
+  ...
+]
+Write("specs/{slug}/progress.yml", updated_progress)
+```
+
+### フェーズ別ファイル名マッピング
+
+| フェーズ | 出力ファイル | 内容 |
+|---------|-------------|------|
+| requirements | requirements.md | 要件定義書 |
+| design | design.md | アーキテクチャ設計書 |
+| implement | implementation.md | 実装レポート |
+| test | test.md | テストレポート |
+| complete | complete.md | 最終レポート |
 
 ## レポートテンプレート
 

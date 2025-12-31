@@ -47,6 +47,19 @@ model: sonnet
 3. テスト実行・確認
 ```
 
+### 4. 進捗更新フェーズ【重要】
+
+**my-studio スキルで呼び出された場合**、タスク完了時に必ず progress.yml を更新する：
+
+```
+1. specs/{slug}/progress.yml を Read で読み込む
+2. 自分のタスクID（例: T-01）の status を "completed" に変更
+3. updated_at を現在時刻に更新
+4. Write で progress.yml を保存
+```
+
+これにより、並列タスクでも途中終了時に完了分が記録される。
+
 ## 出力フォーマット
 
 ```markdown

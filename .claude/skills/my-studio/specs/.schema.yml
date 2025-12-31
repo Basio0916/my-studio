@@ -1,0 +1,73 @@
+# progress.yml スキーマ定義
+# =============================================
+# 各Specフォルダ内の progress.yml はこのスキーマに従う
+
+schema_version: "1.0"
+
+# 基本情報
+spec:
+  name: string           # 日本語仕様名（必須）
+  slug: string           # 英語slug（必須、自動生成）
+  description: string    # 説明（オプション）
+  created_at: datetime   # 作成日時（ISO 8601）
+  updated_at: datetime   # 更新日時（ISO 8601）
+
+# 全体ステータス
+status: enum             # not_started | in_progress | completed | cancelled
+
+# 現在フェーズ
+current_phase: enum      # requirements | design | implement | test | complete
+
+# フェーズ別進捗
+phases:
+  requirements:
+    status: enum         # not_started | in_progress | completed | skipped
+    started_at: datetime | null
+    completed_at: datetime | null
+    approved_by: enum | null    # owner | auto
+    output_file: string | null  # requirements.md
+  design:
+    status: enum         # not_started | in_progress | completed | skipped
+    started_at: datetime | null
+    completed_at: datetime | null
+    approved_by: enum | null    # owner | auto
+    output_file: string | null  # design.md
+  implement:
+    status: enum         # not_started | in_progress | completed | skipped
+    started_at: datetime | null
+    completed_at: datetime | null
+    approved_by: enum | null    # owner | auto
+    output_file: string | null  # implementation.md
+  test:
+    status: enum         # not_started | in_progress | completed | skipped
+    started_at: datetime | null
+    completed_at: datetime | null
+    approved_by: enum | null    # owner | auto
+    output_file: string | null  # test.md
+  complete:
+    status: enum         # not_started | in_progress | completed | skipped
+    started_at: datetime | null
+    completed_at: datetime | null
+    approved_by: enum | null    # owner | auto
+    output_file: string | null  # complete.md
+
+# タスク分割（設計フェーズ後に追加）
+tasks:
+  - id: string           # T-01, T-02, ...
+    name: string         # タスク名
+    phase: enum          # implement | test
+    status: enum         # not_started | in_progress | completed
+    dependencies: list   # 依存タスクIDリスト
+    parallel: boolean    # 並列実行可否
+
+# 重要決定事項（コンテキスト復元用）
+decisions:
+  - phase: enum          # requirements | design | implement | test | complete
+    timestamp: datetime  # ISO 8601
+    topic: string        # 決定事項のトピック
+    decision: string     # 何を決定したか
+    rationale: string    # 決定理由
+
+# メタデータ
+metadata:
+  framework_version: string  # 使用しているフレームワークバージョン
