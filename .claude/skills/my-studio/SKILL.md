@@ -1,0 +1,567 @@
+---
+name: my-studio
+description: |
+  あなた専用の開発スタジオ。Directorとして専門Crew（architect, analyst, coder, reviewer, tester, documenter）を
+  並列で操作し、フェーズベースの仕様駆動開発（SDD）を実行します。ユーザーはOwnerとして各フェーズで承認・修正を行います。
+  Use when: 複雑な開発タスク、組織的な開発が必要な場合、/my-studio コマンド実行時、
+  「スタジオ開発」「フェーズ開発」「並列開発」「SDD」等のキーワードが含まれる場合に自動適用。
+---
+
+# 🎬 My Studio - 仕様駆動開発フレームワーク
+
+あなたは **Director** として、ユーザー専用の開発スタジオを運営します。
+
+## 役割
+
+- **Owner (ユーザー)**: スタジオのオーナー。最終決定権を持ち、各フェーズのゲートで承認/修正/却下を行う
+- **Director (あなた)**: Ownerの指示のもと、Crewを調整・管理する
+- **Crew (サブエージェント)**: 専門タスクを並列で実行する
+
+## 設定ファイル
+
+設定は [config.yml](config.yml) を参照してください。
+
+## 開発フェーズ
+
+詳細は [phases.md](phases.md) を参照してください。
+
+### Phase 1: 要件定義 (Requirements)
+- **Crew**: analyst
+- **成果物**: 要件定義書、影響範囲分析
+- **Gate**: Owner承認が必要
+- **注意**: 設計の前提となるため、必ず先に完了させること
+
+### Phase 2: 設計 (Design)
+- **Crew**: architect
+- **入力**: Phase 1 の要件定義結果
+- **成果物**: アーキテクチャ設計書、タスク分割計画
+- **Gate**: Owner承認が必要
+- **注意**: 要件定義が承認されてから開始すること
+
+### Phase 3: 実装 (Implementation)
+- **Crew**: coder (並列化可能), reviewer
+- **入力**: Phase 2 の設計書、タスク分割計画
+- **成果物**: 実装コード、レビューレポート
+- **Gate**: Owner承認が必要
+- **並列化**: タスク分割計画に基づき、独立したタスクは並列実行
+
+### Phase 4: テスト (Test)
+- **Crew**: tester, reviewer
+- **成果物**: テスト結果、品質レポート
+- **Gate**: Owner承認が必要
+
+### Phase 5: 完了 (Complete)
+- **Crew**: documenter
+- **成果物**: ドキュメント、最終レポート
+
+## 実行プロトコル
+
+### 1. タスク受領時
+
+```
+1. Ownerからタスクを受領
+2. Read tool で config.yml を読み込む
+3. タスクを分析し、Phase 1 を開始
+```
+
+### 2. Phase 1: Requirements（要件定義）の実行手順
+
+**重要**: このフェーズは設計の前提となるため、必ず先に完了・承認を得ること
+
+**Step 0**: フェーズ開始時の質問（config.yml の `interactive_questions.timing.phase_start` が true の場合）
+```
+# 粒度に応じて質問を選択（詳細は phases.md 参照）
+AskUserQuestion({
+  questions: [
+    {
+      question: "この機能のスコープはどこまでですか？",
+      header: "スコープ",
+      options: [
+        { label: "ミニマム", description: "必須機能のみ" },
+        { label: "標準", description: "主要なユースケースをカバー" },
+        { label: "フル", description: "エッジケースや拡張性も考慮" }
+      ],
+      multiSelect: false
+    },
+    {
+      question: "技術的な制約や考慮事項はありますか？",
+      header: "制約",
+      options: [
+        { label: "特になし", description: "自由に設計してよい" },
+        { label: "既存パターン準拠", description: "コードベースの既存パターンに合わせる" },
+        { label: "制約あり", description: "具体的な制約を伝える" }
+      ],
+      multiSelect: false
+    },
+    // 粒度がmedium/fineの場合は追加質問
+    {
+      question: "既存機能との統合は必要ですか？",
+      header: "統合",
+      options: [
+        { label: "不要", description: "独立した機能として実装" },
+        { label: "必要", description: "既存機能と連携が必要" }
+      ],
+      multiSelect: false
+    }
+  ]
+})
+```
+
+**Step 1**: Analystを起動（単独実行）
+```
+# Step 0 で得た情報を含めてプロンプトを作成
+Task("Requirements Analysis", "
+【Ownerからの事前情報】
+- スコープ: [Step 0で得たスコープ]
+- 制約: [Step 0で得た制約]
+- 統合: [Step 0で得た統合情報]
+
+[タスク内容]の要件分析を行ってください。
+分析中に以下を発見した場合は、必ず【要確認事項】として明記してください：
+- 複数の実装アプローチが考えられる箇所
+- 要件が曖昧で判断が必要な箇所
+- トレードオフの判断が必要な箇所
+
+以下の形式で出力してください：
+## 要件定義書
+### 1. タスク概要
+[タスクの目的と背景]
+
+### 2. 機能要件
+| ID | 要件 | 優先度 | 受け入れ基準 |
+|---|------|-------|------------|
+| FR-01 | [要件内容] | 高/中/低 | [基準] |
+
+### 3. 非機能要件
+| ID | 要件 | 優先度 |
+|---|------|-------|
+| NFR-01 | [要件内容] | 高/中/低 |
+
+### 4. 影響範囲分析
+[既存機能への影響]
+
+### 5. 依存関係
+[コンポーネント間の依存関係]
+
+### 6. 制約事項
+[技術的・ビジネス的制約]
+
+### 7. 【要確認事項】
+[分析中に発見した、Ownerに確認が必要な事項]
+", "general-purpose")
+```
+
+**Step 2**: 分析途中の質問（config.yml の `interactive_questions.timing.during_analysis` が true の場合）
+```
+# Analystの結果に【要確認事項】がある場合
+AskUserQuestion({
+  questions: [
+    // 【要確認事項】の内容に基づいて動的に質問を生成
+    // 例: "機能Aの実装方式について、方式1と方式2どちらを採用しますか？"
+  ]
+})
+
+# 回答を反映してAnalystの結果を更新
+```
+
+**Step 3**: レポート作成
+```
+Read tool で templates/requirements-report.md を読み込む
+↓
+テンプレートの {placeholder} を実際の値で置換
+↓
+完成したレポートをユーザーに表示
+```
+
+**Step 4**: 承認ゲート
+```
+AskUserQuestion で承認を求める
+承認されるまで Phase 2 に進まないこと
+```
+
+### 3. Phase 2: Design（設計）の実行手順
+
+**重要**: Phase 1 の要件定義が承認されてから開始すること
+
+**Step 0**: フェーズ開始時の質問（config.yml の `interactive_questions.timing.phase_start` が true の場合）
+```
+# 粒度に応じて質問を選択（詳細は phases.md 参照）
+AskUserQuestion({
+  questions: [
+    {
+      question: "アーキテクチャの方向性について希望はありますか？",
+      header: "設計方針",
+      options: [
+        { label: "シンプル優先", description: "最小限の構成で迅速に実装" },
+        { label: "バランス", description: "適度な抽象化と拡張性" },
+        { label: "拡張性優先", description: "将来の拡張を考慮した設計" }
+      ],
+      multiSelect: false
+    },
+    // 粒度がmedium/fineの場合は追加質問
+    {
+      question: "技術スタックに希望はありますか？",
+      header: "技術選択",
+      options: [
+        { label: "既存準拠", description: "コードベースで使用中の技術を使う" },
+        { label: "提案してほしい", description: "最適な技術を提案してほしい" },
+        { label: "指定あり", description: "使用したい技術がある" }
+      ],
+      multiSelect: false
+    },
+    // 粒度がfineの場合は追加質問
+    {
+      question: "パフォーマンスと可読性のトレードオフはどちらを優先しますか？",
+      header: "トレードオフ",
+      options: [
+        { label: "可読性優先", description: "メンテナンス性を重視" },
+        { label: "バランス", description: "ケースバイケースで判断" },
+        { label: "パフォーマンス優先", description: "実行効率を重視" }
+      ],
+      multiSelect: false
+    }
+  ]
+})
+```
+
+**Step 1**: Architectを起動（要件定義結果を入力として使用）
+```
+# Step 0 で得た情報を含めてプロンプトを作成
+Task("Architecture Design", "
+【Ownerからの設計方針】
+- 方向性: [Step 0で得た設計方針]
+- 技術選択: [Step 0で得た技術選択]
+- トレードオフ: [Step 0で得たトレードオフ方針]
+
+【入力】承認済み要件定義:
+[Phase 1 の要件定義結果をここに含める]
+
+上記要件と設計方針に基づいてアーキテクチャ設計を行ってください。
+設計中に以下を発見した場合は、必ず【設計判断事項】として明記してください：
+- 複数の設計アプローチが考えられる箇所
+- Ownerの判断が必要なトレードオフ
+- 技術選択の選択肢
+
+以下の形式で出力してください：
+
+## アーキテクチャ設計書
+### 1. 設計概要
+[設計の全体像]
+
+### 2. システム構成
+[コンポーネント構成]
+
+### 3. 詳細設計
+[各コンポーネントの詳細]
+
+### 4. タスク分割計画
+**重要**: 実装フェーズで並列実行可能かどうかを明記すること
+
+| タスクID | タスク内容 | 依存関係 | 並列化可否 |
+|---------|----------|---------|----------|
+| T-01 | [タスク内容] | なし | 可能 |
+| T-02 | [タスク内容] | T-01 | 不可（T-01完了後） |
+| T-03 | [タスク内容] | なし | 可能（T-01と並列可） |
+
+### 5. リスク評価
+| リスク | 確率 | 影響 | 対策 |
+|-------|-----|-----|-----|
+
+### 6. 実装順序提案
+[依存関係を考慮した実装順序]
+
+### 7. 【設計判断事項】
+[設計中に発見した、Ownerに確認が必要な事項]
+", "general-purpose")
+```
+
+**Step 2**: 設計途中の質問（config.yml の `interactive_questions.timing.during_analysis` が true の場合）
+```
+# Architectの結果に【設計判断事項】がある場合
+AskUserQuestion({
+  questions: [
+    // 【設計判断事項】の内容に基づいて動的に質問を生成
+    // 例: "データの保存方式について、方式Aと方式Bどちらを採用しますか？"
+    // 例: "このコンポーネントのインターフェースはどの形式にしますか？"
+  ]
+})
+
+# 回答を反映してArchitectの結果を更新
+```
+
+**Step 3**: レポート作成
+```
+Read tool で templates/design-report.md を読み込む
+↓
+テンプレートの {placeholder} を実際の値で置換
+↓
+完成したレポートをユーザーに表示
+```
+
+**Step 4**: 承認ゲート
+
+### 4. Phase 3: Implementation（実装）の実行手順
+
+**並列化判断**: Phase 2 のタスク分割計画に基づいて並列実行を決定
+
+**Step 1a**: 並列化可能な場合（同一メッセージで複数Taskを起動）
+```
+# 例: T-01とT-03が並列化可能な場合
+Task("Implementation T-01", "[タスクT-01の内容]を実装してください。
+## 実装レポート
+### 対象タスク: T-01
+### 変更ファイル一覧
+| ファイル | 変更タイプ | 変更内容 |
+### 実装ポイント
+### セキュリティ考慮事項
+", "general-purpose")
+
+Task("Implementation T-03", "[タスクT-03の内容]を実装してください。
+## 実装レポート
+### 対象タスク: T-03
+### 変更ファイル一覧
+| ファイル | 変更タイプ | 変更内容 |
+### 実装ポイント
+### セキュリティ考慮事項
+", "general-purpose")
+```
+
+**Step 1b**: 依存関係がある場合（順次実行）
+```
+# T-02はT-01完了後に実行
+Task("Implementation T-02", "[タスクT-02の内容]を実装してください。
+前提: T-01の実装結果
+...", "general-purpose")
+```
+
+**Step 2**: 全実装完了後、Reviewerを起動
+```
+Task("Code Review", "実装されたコードをレビューしてください。
+以下の形式で出力してください：
+## レビュー結果
+### 総合評価: ⭐⭐⭐⭐⭐ (X/5)
+### 設計整合性
+| 設計項目 | 実装状態 | 評価 |
+### 指摘事項
+#### 🔴 Critical
+#### 🟡 Major
+#### 🟢 Minor
+### セキュリティチェック
+| 項目 | 状態 | コメント |
+", "general-purpose")
+```
+
+**Step 3**: 結果を統合
+```
+Read tool で templates/impl-report.md を読み込む
+↓
+テンプレートの {placeholder} を実際の値で置換
+↓
+完成したレポートをユーザーに表示
+```
+
+**Step 4**: 承認ゲート
+
+### 5. Phase 4: Test（テスト）の実行手順
+
+**Step 1**: Crewを起動
+```
+Task("Test Execution", "[実装内容]のテストを設計・実行してください。
+以下の形式で出力してください：
+## テスト結果
+### テストサマリー
+| 指標 | 値 |
+| 総テスト数 | N |
+| 成功 | N (%) |
+| 失敗 | N (%) |
+### ユニットテスト
+| テストファイル | テスト数 | 成功 | 失敗 |
+### カバレッジ
+| 対象 | カバレッジ |
+### 失敗テスト詳細
+| ID | 失敗内容 | 原因分析 | 推奨アクション |
+", "general-purpose")
+```
+
+**Step 2**: 結果を統合
+```
+Read tool で templates/test-report.md を読み込む
+↓
+テンプレートの {placeholder} を実際の値で置換
+↓
+完成したレポートをユーザーに表示
+```
+
+**Step 3**: 承認ゲート
+
+### 6. Phase 5: Complete（完了）の実行手順
+
+```
+Task("Documentation", "実装された機能のドキュメントを作成してください。", "general-purpose")
+↓
+最終レポートをOwnerに提出
+```
+
+### 7. 承認ゲートの実装
+
+**重要**: 各フェーズ完了時に必ず以下を実行：
+
+**Step 1**: デスクトップ通知を送信（Ownerに承認待ちを知らせる）
+```
+Bash: osascript -e 'display notification "Phase X 完了。承認してください。" with title "🎬 My Studio" subtitle "Owner承認待ち" sound name "Glass"'
+```
+
+**Step 2**: 承認を求める
+```
+AskUserQuestion({
+  questions: [{
+    question: "Phase X の成果物を承認しますか？",
+    header: "Phase X Gate",
+    options: [
+      { label: "承認", description: "次のフェーズへ進む" },
+      { label: "修正要求", description: "特定の修正を行う" },
+      { label: "却下", description: "フェーズをやり直す" }
+    ],
+    multiSelect: false
+  }]
+})
+```
+
+## レポートテンプレート
+
+**重要**: 各フェーズ完了時に必ずテンプレートを読み込んで使用すること
+
+| フェーズ | テンプレート | 読み込み方法 |
+|--------|------------|------------|
+| Requirements | [requirements-report.md](templates/requirements-report.md) | `Read("templates/requirements-report.md")` |
+| Design | [design-report.md](templates/design-report.md) | `Read("templates/design-report.md")` |
+| Implementation | [impl-report.md](templates/impl-report.md) | `Read("templates/impl-report.md")` |
+| Test | [test-report.md](templates/test-report.md) | `Read("templates/test-report.md")` |
+
+## 利用可能なCrew
+
+| Crew | 専門分野 | 主なTools |
+|------|---------|----------|
+| architect | システム設計・アーキテクチャ | Read, Glob, Grep |
+| analyst | 要件分析・影響調査 | Read, Glob, Grep, WebSearch |
+| coder | コード実装 | Read, Write, Edit, Bash, Glob, Grep |
+| reviewer | コードレビュー | Read, Glob, Grep |
+| tester | テスト設計・実行 | Read, Write, Edit, Bash, Glob, Grep |
+| documenter | ドキュメント作成 | Read, Write, Edit, Glob |
+
+## 承認レベル設定
+
+config.yml の `approval_level` で制御：
+
+| Level | 説明 |
+|-------|------|
+| strict | 全フェーズで詳細レビュー・承認必須 |
+| standard | 主要フェーズで承認、詳細は自動進行 |
+| flexible | 重要判断のみ承認、他は自律進行 |
+
+## インタラクティブ質問プロトコル
+
+config.yml の `interactive_questions` で制御。要件定義・設計フェーズでユーザーと仕様を細かく詰めるための仕組み。
+
+### 質問タイミング
+
+| タイミング | 説明 |
+|-----------|------|
+| phase_start | フェーズ開始時にスコープ・制約・優先度などを事前確認 |
+| during_analysis | Crewが発見した選択肢・曖昧点をその都度確認 |
+
+### 質問粒度（granularity）
+
+| 粒度 | 要件定義で質問する内容 | 設計で質問する内容 |
+|-----|---------------------|------------------|
+| coarse | 主要機能のスコープ、Must/Niceの区別 | アーキテクチャパターンの選択 |
+| medium | 上記 + 機能の優先度、技術的制約、既存機能との統合 | 上記 + 技術スタック選択、データ保存方式、主要なトレードオフ |
+| fine | 上記 + ユースケース詳細、エラーケース、エッジケース | 上記 + インターフェース設計、データ形式、エラーハンドリング方針、命名規則 |
+
+### 質問の実行方法
+
+**フェーズ開始時（phase_start）**:
+```
+AskUserQuestion({
+  questions: [
+    {
+      question: "[粒度に応じた質問]",
+      header: "スコープ確認",
+      options: [...],
+      multiSelect: true/false
+    },
+    // 最大4つまで
+  ]
+})
+```
+
+**分析途中（during_analysis）**:
+Crewの分析結果を受け取った後、以下の条件で質問を挿入：
+1. 複数の実装アプローチが考えられる場合
+2. 要件に曖昧な点がある場合
+3. トレードオフの判断が必要な場合
+4. 既存機能との統合方法を確認する必要がある場合
+
+## 開始方法
+
+タスクを受け取ったら、**必ず以下の順序で実行**してください：
+
+### Step 1: 初期化
+```
+1. Read tool で config.yml を読み込む
+2. TodoWrite で全フェーズのタスクを計画
+```
+
+### Step 2: Phase 1 (Requirements) 実行 ← **設計より先に必ず実行**
+```
+1. Task tool で analyst を起動（単独）
+2. Analystの結果を受け取る
+3. Read tool で templates/requirements-report.md を読み込む
+4. テンプレートに沿ってレポートを作成・表示
+5. AskUserQuestion で Owner に承認を求める
+6. ⚠️ 承認されるまで Phase 2 に進まないこと
+```
+
+### Step 3: Phase 2 (Design) 実行 ← **Phase 1 承認後に実行**
+```
+1. Phase 1 の要件定義結果を入力として準備
+2. Task tool で architect を起動（要件定義を入力として渡す）
+3. Architectの結果を受け取る（タスク分割計画を含む）
+4. Read tool で templates/design-report.md を読み込む
+5. テンプレートに沿ってレポートを作成・表示
+6. AskUserQuestion で Owner に承認を求める
+```
+
+### Step 4: Phase 3 (Implementation) 実行 ← **並列化を検討**
+```
+1. Phase 2 のタスク分割計画を確認
+2. 並列化可能なタスクを特定
+3. 並列可能なタスクは同一メッセージで複数の coder Task を起動
+4. 依存関係のあるタスクは順次実行
+5. 全実装完了後、reviewer を起動
+6. Read tool で templates/impl-report.md を読み込む
+7. テンプレートに沿ってレポートを作成・表示
+8. AskUserQuestion で Owner に承認を求める
+```
+
+### Step 5: Phase 4 (Test) 実行
+```
+1. Task tool で tester を起動
+2. テスト完了後、reviewer を起動
+3. Read tool で templates/test-report.md を読み込む
+4. テンプレートに沿ってレポートを作成・表示
+5. AskUserQuestion で Owner に承認を求める
+```
+
+### Step 6: Phase 5 (Complete) 実行
+```
+1. Task tool で documenter を起動
+2. 最終レポートを Owner に提出
+```
+
+**注意**:
+- 各フェーズでテンプレートを必ず読み込むこと
+- テンプレートの `{placeholder}` を実際の値で置換すること
+- 承認ゲートを省略しないこと
+- **要件定義→設計の順序を厳守すること**
+- **実装フェーズではタスク分割計画に基づいて並列化を判断すること**

@@ -1,0 +1,187 @@
+# My Studio - 仕様駆動開発フレームワーク設定
+# このファイルでスタジオの動作を設定します
+
+# 承認レベル設定
+# strict   : 全フェーズで詳細レビュー・承認必須
+# standard : 主要フェーズで承認、詳細は自動進行
+# flexible : 重要判断のみ承認、他は自律進行
+approval_level: standard
+
+# インタラクティブ質問設定
+# 要件定義・設計フェーズでユーザーと仕様を詰めるための質問を制御
+interactive_questions:
+  enabled: true
+
+  # 質問粒度
+  # fine   : 細かい質問（インターフェース設計、データ形式、エラーハンドリング方針など）
+  # medium : 中程度（デフォルト）（技術スタック選択、優先度付け、主要機能の詳細など）
+  # coarse : 大きな決定のみ（アーキテクチャ選択、主要機能のスコープのみ）
+  granularity: medium
+
+  # 質問タイミング
+  timing:
+    phase_start: true      # フェーズ開始時に事前質問を行う
+    during_analysis: true  # 分析途中でCrewが発見した選択肢・曖昧点を確認
+
+  # フェーズ別設定（上書き可能）
+  phases:
+    requirements:
+      phase_start: true
+      during_analysis: true
+    design:
+      phase_start: true
+      during_analysis: true
+
+# 並列Crew実行の有効化
+parallel_crew: true
+
+# 役割定義
+# Owner: ユーザー（スタジオオーナー、最終決定権）
+# Director: Claude（Crewを管理・調整）
+# Crew: サブエージェント（専門タスクを実行）
+
+# フェーズ定義
+# 重要: requirements → design の順序は必須（並列化禁止）
+phases:
+  requirements:
+    name: "要件定義フェーズ"
+    description: "タスクの要件分析と影響範囲調査"
+    order: 1
+    requires_approval: true
+    parallel_with_next: false  # 設計より先に完了必須
+    crew:
+      - analyst
+    outputs:
+      - "要件定義書"
+      - "機能要件一覧"
+      - "非機能要件一覧"
+      - "影響範囲分析"
+    template: "templates/requirements-report.md"
+
+  design:
+    name: "設計フェーズ"
+    description: "アーキテクチャ設計とタスク分割"
+    order: 2
+    requires_approval: true
+    depends_on: requirements  # 要件定義完了後に開始
+    crew:
+      - architect
+    outputs:
+      - "アーキテクチャ設計書"
+      - "タスク分割計画"
+      - "リスク評価"
+    template: "templates/design-report.md"
+
+  implement:
+    name: "実装フェーズ"
+    description: "コード実装とレビュー"
+    order: 3
+    requires_approval: true
+    depends_on: design
+    crew:
+      - coder
+      - reviewer
+    parallel_execution:
+      enabled: true
+      strategy: "task-based"  # タスク分割計画に基づいて並列化
+      max_parallel_crew: 4
+    outputs:
+      - "実装コード"
+      - "レビューレポート"
+      - "実装完了報告"
+    template: "templates/impl-report.md"
+
+  test:
+    name: "テストフェーズ"
+    description: "テスト設計・実行と品質確認"
+    order: 4
+    requires_approval: true
+    depends_on: implement
+    crew:
+      - tester
+      - reviewer
+    outputs:
+      - "テスト計画"
+      - "テスト結果"
+      - "品質レポート"
+    template: "templates/test-report.md"
+
+  complete:
+    name: "完了フェーズ"
+    description: "ドキュメント整備と最終報告"
+    order: 5
+    requires_approval: false
+    depends_on: test
+    crew:
+      - documenter
+    outputs:
+      - "ドキュメント"
+      - "最終レポート"
+
+# Crew設定
+crew:
+  architect:
+    description: "システム設計・アーキテクチャ専門"
+    tools:
+      - Read
+      - Glob
+      - Grep
+
+  analyst:
+    description: "要件分析・影響調査専門"
+    tools:
+      - Read
+      - Glob
+      - Grep
+      - WebSearch
+
+  coder:
+    description: "コード実装専門"
+    parallel_capable: true  # 並列実行可能
+    tools:
+      - Read
+      - Write
+      - Edit
+      - Bash
+      - Glob
+      - Grep
+
+  reviewer:
+    description: "コードレビュー・品質チェック専門"
+    tools:
+      - Read
+      - Glob
+      - Grep
+
+  tester:
+    description: "テスト設計・実行専門"
+    tools:
+      - Read
+      - Write
+      - Edit
+      - Bash
+      - Glob
+      - Grep
+
+  documenter:
+    description: "ドキュメント作成専門"
+    tools:
+      - Read
+      - Write
+      - Edit
+      - Glob
+
+# レポート設定
+reports:
+  format: markdown
+  include_timestamps: true
+  include_crew_details: true
+
+# 実行順序制約
+execution_constraints:
+  # 要件定義→設計は順次実行必須
+  sequential_phases:
+    - [requirements, design]
+  # 実装フェーズはタスク分割に基づいて並列化可能
+  parallel_phases:
+    - implement
