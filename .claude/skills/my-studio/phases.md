@@ -359,10 +359,16 @@ Ownerは以下を確認：
 │  │  TDDサイクル実行                                 │
 │  │  適宜コミット（テスト追加、実装、リファクタ）     │
 │  ↓                                                  │
-│  3. COMPLETE（完了）                                │
-│  │  最終コミット                                    │
-│  │  mainにマージ or PR作成                          │
-│  │  worktree削除                                    │
+│  3. REVIEW WAIT（レビュー待ち）                     │
+│  │  実装完了、マージせず待機                        │
+│  │  Reviewerがworktree内をレビュー                 │
+│  ↓                                                  │
+│  4. MERGE（承認後マージ）                           │
+│  │  承認 → mainにマージ or PR作成                  │
+│  │  要修正 → Step 2に戻る                          │
+│  ↓                                                  │
+│  5. CLEANUP（後処理）                               │
+│     worktree削除                                    │
 │                                                     │
 └─────────────────────────────────────────────────────┘
 ```
@@ -398,7 +404,7 @@ Ownerは以下を確認：
 
 - 各Coderは独立したworktreeで作業
 - 同一ファイルの競合を回避
-- 各タスク完了時に独立してマージ
+- **レビュー承認後**に独立してマージ（承認前マージ禁止）
 - 後からマージする側がコンフリクト解決
 
 ### 担当Crew
@@ -408,12 +414,35 @@ Ownerは以下を確認：
 ### 並列実行パターン
 
 ```
-# 実装タスクが複数ある場合は並列で実行可能
+# Step 1: 実装タスクを並列実行（マージはしない）
 Task("Implement Feature A", prompt_for_coder_a, "general-purpose")
 Task("Implement Feature B", prompt_for_coder_b, "general-purpose")
 
-# レビューは実装完了後
-Task("Code Review", prompt_for_reviewer, "general-purpose")
+# Step 2: 各worktreeをレビュー（承認/要修正を判定）
+Task("Review Feature A", prompt_for_reviewer_a, "general-purpose")
+Task("Review Feature B", prompt_for_reviewer_b, "general-purpose")
+
+# Step 3: 承認されたタスクのみマージ
+# → Directorが承認済みタスクのマージを指示
+```
+
+### レビュー→マージフロー
+
+```
+┌─────────────────────────────────────────────────────┐
+│  実装→レビュー→マージ フロー                          │
+├─────────────────────────────────────────────────────┤
+│                                                     │
+│  Coder: worktreeで実装完了                          │
+│  ↓      ※マージせず、レビュー待ち状態               │
+│                                                     │
+│  Reviewer: worktree内のコードをレビュー             │
+│  ↓                                                  │
+│  ├─ 承認 → Directorがマージ指示 → マージ実行       │
+│  │                                                  │
+│  └─ 要修正 → Coderが修正 → 再レビュー              │
+│                                                     │
+└─────────────────────────────────────────────────────┘
 ```
 
 ### Coderへの指示テンプレート
@@ -440,7 +469,7 @@ Task("Code Review", prompt_for_reviewer, "general-purpose")
 3. 【Green】テストが通る最小限の実装 → コミット
 4. 【Refactor】テスト維持しながらリファクタリング → コミット
 5. 全評価基準をカバーするまで繰り返し
-6. worktree完了処理（マージまたはPR作成）
+6. 実装完了報告（レビュー依頼）※マージはレビュー承認後
 
 制約:
 - テストを先に書くこと（後付け禁止）
@@ -495,24 +524,38 @@ Task("Code Review", prompt_for_reviewer, "general-purpose")
 ### Reviewerへの指示テンプレート
 
 ```
-あなたはReviewerとして以下のコードをレビューします：
+あなたはReviewerとして以下のworktree内のコードをレビューします：
 
-対象ファイル: {files}
-設計書: {design_document}
+【レビュー対象】
+- worktreeパス: .worktree/{task_slug}
+- 対象ファイル: {files}
+- 設計書: {design_document}
+- 評価基準: {acceptance_criteria}
+
+最初に .claude/agents/reviewer.md を読み、レビュー基準を確認すること。
 
 確認項目:
-1. 設計書との整合性
-2. コード品質
-3. セキュリティ
-4. パフォーマンス
-5. 保守性
+1. 設計書との整合性（評価基準を満たしているか）
+2. コード品質（可読性、保守性、DRY原則）
+3. セキュリティ（OWASP Top 10考慮）
+4. パフォーマンス（N+1問題、不要なループ等）
+5. テストカバレッジ（TDDで作成されたか）
 
 出力形式:
 ## レビューレポート
 ### 概要評価
+- 総合評価: ⭐⭐⭐⭐⭐ (1-5)
+- worktree: .worktree/{task_slug}
+
 ### 指摘事項
-### 改善提案
-### 承認可否
+#### 🔴 Critical (必須修正)
+#### 🟡 Major (修正推奨)
+#### 🟢 Minor (改善提案)
+
+### 承認判定
+- **承認**: Critical指摘なし → マージ可能
+- **条件付き承認**: 軽微な修正後マージ可能
+- **要修正**: Coderに差し戻し → 修正後再レビュー
 ```
 
 ### 成果物

@@ -275,7 +275,28 @@ git add -A && git commit -m "feat: implement user registration with validation"
 git add -A && git commit -m "refactor: extract validation logic to separate module"
 ```
 
-### 3. Worktree完了（タスク終了時）
+### 3. 実装完了報告（レビュー依頼）
+
+**重要**: 実装完了後、マージせずにレビュー待ちとする。
+
+```bash
+# worktreeで全テストがパスすることを確認
+npm test  # or pnpm test, etc.
+
+# 最終コミット
+git add -A && git commit -m "feat: complete {task_slug} implementation"
+```
+
+実装レポートを出力し、以下を明記：
+- `レビュー待ち: .worktree/{task_slug}`
+- 変更ファイル一覧
+- テスト結果
+
+**この時点でマージしない**。Directorがレビューを手配する。
+
+### 4. レビュー後のWorktree完了
+
+**Reviewerの承認後**、Directorの指示でマージを実行する。
 
 ```bash
 # メインリポジトリに戻る
@@ -284,7 +305,7 @@ cd {main_repo_path}
 # マージモードに応じた処理
 ```
 
-#### direct モードの場合
+#### direct モードの場合（レビュー承認後）
 ```bash
 # 作業開始時のブランチにマージ
 git merge feature/{task_slug} --no-ff -m "feat: complete {task_slug}"
@@ -296,17 +317,21 @@ git worktree remove .worktree/{task_slug}
 git branch -d feature/{task_slug}
 ```
 
-#### pr モードの場合
+#### pr モードの場合（レビュー承認後）
 ```bash
 # リモートにプッシュ
 git push -u origin feature/{task_slug}
 
-# PRを作成
+# PRを作成（レビュー済みであることを明記）
 gh pr create --title "feat: {task_slug}" --body "## Summary
 - {実装内容の要約}
 
 ## Changes
 - {変更点リスト}
+
+## Review
+- ✅ Reviewed by Reviewer agent
+- 承認ステータス: {承認/条件付き承認}
 "
 
 # worktree削除（ブランチは残す）
