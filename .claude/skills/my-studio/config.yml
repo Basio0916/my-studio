@@ -186,6 +186,13 @@ execution_constraints:
   parallel_phases:
     - implement
 
+# Git操作設定
+git:
+  # マージモード
+  # direct: 作業開始時のブランチに直接マージ（シンプルな開発、個人作業向け）
+  # pr: PRを作成してレビュー後にマージ（チーム開発、トレーサビリティ重視）
+  merge_mode: direct
+
 # Spec管理設定
 spec_management:
   enabled: true

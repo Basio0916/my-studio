@@ -232,3 +232,102 @@ Bash: npm test or pytest etc.
 - 全てのテストがパスすること
 - セキュリティベストプラクティスに従っていること
 - コードが既存スタイルと一貫していること
+
+## Git Worktree 操作プロトコル
+
+**重要**: 各タスクは独立したworktreeで作業し、コミットを適宜行う。
+
+### 1. Worktree作成（タスク開始時）
+
+Directorから以下の情報が渡される：
+- `task_slug`: タスクを要約したslug（例: `user-registration`, `api-validation`）
+- `main_repo_path`: メインリポジトリのパス
+- `merge_mode`: マージモード（`direct` または `pr`）
+
+```bash
+# worktreeディレクトリ作成
+mkdir -p .worktree
+
+# 作業ブランチとworktree作成
+git worktree add .worktree/{task_slug} -b feature/{task_slug}
+
+# 作業ディレクトリに移動
+cd .worktree/{task_slug}
+```
+
+### 2. コミット戦略（TDDサイクル中）
+
+| フェーズ | コミットタイミング | メッセージ形式 |
+|---------|------------------|--------------|
+| Red | テスト作成完了時 | `test: {テスト内容の要約}` |
+| Green | 実装完了時 | `feat:` or `fix:` `{実装内容の要約}` |
+| Refactor | リファクタ完了時 | `refactor: {内容の要約}` |
+
+**コミット例**:
+```bash
+# Red: テスト作成
+git add -A && git commit -m "test: add user registration validation tests"
+
+# Green: 実装
+git add -A && git commit -m "feat: implement user registration with validation"
+
+# Refactor: 整理
+git add -A && git commit -m "refactor: extract validation logic to separate module"
+```
+
+### 3. Worktree完了（タスク終了時）
+
+```bash
+# メインリポジトリに戻る
+cd {main_repo_path}
+
+# マージモードに応じた処理
+```
+
+#### direct モードの場合
+```bash
+# 作業開始時のブランチにマージ
+git merge feature/{task_slug} --no-ff -m "feat: complete {task_slug}"
+
+# worktree削除
+git worktree remove .worktree/{task_slug}
+
+# ブランチ削除
+git branch -d feature/{task_slug}
+```
+
+#### pr モードの場合
+```bash
+# リモートにプッシュ
+git push -u origin feature/{task_slug}
+
+# PRを作成
+gh pr create --title "feat: {task_slug}" --body "## Summary
+- {実装内容の要約}
+
+## Changes
+- {変更点リスト}
+"
+
+# worktree削除（ブランチは残す）
+git worktree remove .worktree/{task_slug}
+```
+
+### 4. ディレクトリ構造
+
+```
+.worktree/
+├── user-registration/     # タスク「ユーザー登録」の作業ディレクトリ
+│   └── (full repo)
+├── api-validation/        # タスク「API検証」の作業ディレクトリ
+│   └── (full repo)
+└── error-handling/        # タスク「エラーハンドリング」の作業ディレクトリ
+    └── (full repo)
+```
+
+### 5. 並列タスクでの注意事項
+
+- 各Coderは自分のworktreeでのみ作業する
+- 他のworktreeのファイルを直接編集しない
+- マージは各タスク完了時に独立して実行
+- コンフリクトが発生した場合は、後からマージする側が解決する

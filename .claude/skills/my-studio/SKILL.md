@@ -105,7 +105,10 @@ phases:
 tasks:  # 設計フェーズ後に追加
   - id: T-01
     name: "タスク名"
+    slug: "task-slug"  # タスクを要約したslug（ブランチ名に使用）
     status: completed
+    branch: "feature/task-slug"  # 作業ブランチ名
+    merged: true  # マージ済みか（directモードの場合）
     dependencies: []
     parallel: true
 
@@ -459,44 +462,69 @@ Read tool で templates/design-report.md を読み込む
 
 **並列化判断**: Phase 2 のタスク分割計画に基づいて並列実行を決定
 
+**Git Worktree準備**: config.yml の `git.merge_mode` を確認
+```
+# config.yml から設定を読み込み
+merge_mode = config.git.merge_mode  # "direct" または "pr"
+main_repo_path = pwd()  # 現在のリポジトリパス
+```
+
 **Step 1a**: 並列化可能な場合（同一メッセージで複数Taskを起動）
 ```
-# 例: T-01とT-03が並列化可能な場合
+# 例: T-01(user-registration)とT-03(api-validation)が並列化可能な場合
 Task("Implementation T-01", "
 【最初に実行すること】
-まず Read tool で .claude/skills/my-studio/templates/impl-report.md を読み込んでください。
-このテンプレートの「2. Coder実装詳細」セクションのフォーマットに従って出力する必要があります。
+1. Read tool で .claude/skills/my-studio/templates/impl-report.md を読み込む
+2. Read tool で .claude/agents/coder.md を読み込み、Git Worktree操作プロトコルを確認
+
+【Git Worktree設定】
+- task_slug: user-registration
+- main_repo_path: {main_repo_path}
+- merge_mode: {merge_mode}
+
+worktree作成後、作業ディレクトリで実装を行うこと。
+TDDサイクルの各フェーズでコミットを行うこと。
 
 【タスク】
 [タスクT-01の内容]を実装してください。
 
 【出力形式 - 重要】
 読み込んだテンプレートの「2. Coder実装詳細」セクションの構造に従い、以下を出力：
-- 対象タスク: T-01
+- 対象タスク: T-01 (user-registration)
 - 2.1 主要な実装ポイント
 - 2.2 使用した技術・ライブラリ（テーブル形式）
 - 2.3 テストコード（テーブル形式）
 - 2.4 セキュリティ考慮事項
 - 変更ファイル一覧（ファイル、変更タイプ、変更内容のテーブル）
+- コミット履歴（TDDサイクルのコミット一覧）
 - 設計からの変更点（ある場合）
 ", "coder")
 
 Task("Implementation T-03", "
 【最初に実行すること】
-まず Read tool で .claude/skills/my-studio/templates/impl-report.md を読み込んでください。
-このテンプレートの「2. Coder実装詳細」セクションのフォーマットに従って出力する必要があります。
+1. Read tool で .claude/skills/my-studio/templates/impl-report.md を読み込む
+2. Read tool で .claude/agents/coder.md を読み込み、Git Worktree操作プロトコルを確認
+
+【Git Worktree設定】
+- task_slug: api-validation
+- main_repo_path: {main_repo_path}
+- merge_mode: {merge_mode}
+
+worktree作成後、作業ディレクトリで実装を行うこと。
+TDDサイクルの各フェーズでコミットを行うこと。
 
 【タスク】
 [タスクT-03の内容]を実装してください。
 
 【出力形式 - 重要】
 読み込んだテンプレートの「2. Coder実装詳細」セクションの構造に従い、以下を出力：
-- 対象タスク: T-03
+- 対象タスク: T-03 (api-validation)
 - 2.1 主要な実装ポイント
 - 2.2 使用した技術・ライブラリ（テーブル形式）
 - 2.3 テストコード（テーブル形式）
 - 2.4 セキュリティ考慮事項
 - 変更ファイル一覧（ファイル、変更タイプ、変更内容のテーブル）
+- コミット履歴（TDDサイクルのコミット一覧）
 - 設計からの変更点（ある場合）
 ", "coder")
 ```
@@ -509,20 +537,27 @@ Task("Implementation T-02", "[タスクT-02の内容]を実装してください
 ...", "general-purpose")
 ```
 
-**Step 1c**: 各タスク完了時の進捗更新【重要】
-```
-# 各 coder（Subagent）が自分のタスク完了時に progress.yml を更新
-# Director は更新しない（並列実行中に途中終了しても完了分が記録される）
+**Step 1c**: 各タスク完了時の処理【重要】
 
-# coder への指示に以下を含める:
-# - specs/{slug}/progress.yml のパス
-# - 自分のタスクID（例: T-01）
+Coderは自分のタスク完了時に以下を実行：
+
+```
+# 1. Worktree完了処理（coder.md の Git Worktree操作プロトコル参照）
+#    - merge_mode に応じてマージまたはPR作成
+#    - worktree削除
+
+# 2. progress.yml 更新
+#    - specs/{slug}/progress.yml のパス
+#    - 自分のタスクID（例: T-01）とslug
 
 # coder 側で実行される処理:
-# 1. Read("specs/{slug}/progress.yml")
-# 2. tasks[{task_id}].status = "completed"
-# 3. updated_at = "{ISO8601_timestamp}"
-# 4. Write("specs/{slug}/progress.yml", updated_progress)
+# 1. worktree完了処理（マージまたはPR作成）
+# 2. Read("specs/{slug}/progress.yml")
+# 3. tasks[{task_id}].status = "completed"
+# 4. tasks[{task_id}].branch = "feature/{task_slug}"
+# 5. tasks[{task_id}].merged = true/false (merge_modeによる)
+# 6. updated_at = "{ISO8601_timestamp}"
+# 7. Write("specs/{slug}/progress.yml", updated_progress)
 
 # 復帰時は tasks[].status を見て未完了タスクから再開
 ```
@@ -660,9 +695,10 @@ Write("specs/{slug}/progress.yml", updated_progress)
 **Step 3**: 設計フェーズ完了時のみ、タスク分割情報を追加
 ```
 # 設計書からタスク分割計画を抽出
+# 各タスクにはslugを付与（英語でタスク内容を要約、ブランチ名に使用）
 progress.tasks = [
-  { id: "T-01", name: "タスク名", status: "not_started", dependencies: [], parallel: true },
-  { id: "T-02", name: "タスク名", status: "not_started", dependencies: ["T-01"], parallel: false },
+  { id: "T-01", name: "ユーザー登録", slug: "user-registration", status: "not_started", dependencies: [], parallel: true },
+  { id: "T-02", name: "認証処理", slug: "auth-handler", status: "not_started", dependencies: ["T-01"], parallel: false },
   ...
 ]
 Write("specs/{slug}/progress.yml", updated_progress)

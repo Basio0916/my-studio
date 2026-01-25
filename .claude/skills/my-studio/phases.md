@@ -295,6 +295,65 @@ Ownerは以下を確認：
 | 4. リファクタリング | コード品質向上 | テストが引き続きパスすることを確認 |
 | 5. 繰り返し | 次の評価基準へ | 全ての評価基準をカバーするまで |
 
+### Git Worktree フロー
+
+各タスクは独立したworktreeで作業し、並列実行を可能にする。
+
+```
+┌─────────────────────────────────────────────────────┐
+│  Git Worktree フロー                                │
+├─────────────────────────────────────────────────────┤
+│                                                     │
+│  1. SETUP（準備）                                   │
+│  │  worktree作成: git worktree add                  │
+│  │  .worktree/{task-slug} -b feature/{task-slug}   │
+│  ↓                                                  │
+│  2. DEVELOP（開発）                                 │
+│  │  TDDサイクル実行                                 │
+│  │  適宜コミット（テスト追加、実装、リファクタ）     │
+│  ↓                                                  │
+│  3. COMPLETE（完了）                                │
+│  │  最終コミット                                    │
+│  │  mainにマージ or PR作成                          │
+│  │  worktree削除                                    │
+│                                                     │
+└─────────────────────────────────────────────────────┘
+```
+
+#### ディレクトリ構造
+
+```
+.worktree/
+├── user-registration/     # タスク「ユーザー登録」
+│   └── (full repo)
+├── api-validation/        # タスク「API検証」
+│   └── (full repo)
+└── error-handling/        # タスク「エラーハンドリング」
+    └── (full repo)
+```
+
+#### コミット戦略
+
+| フェーズ | プレフィックス | 例 |
+|---------|--------------|-----|
+| テスト作成時 | `test:` | `test: add user registration validation tests` |
+| 実装完了時 | `feat:` or `fix:` | `feat: implement user registration with validation` |
+| リファクタ後 | `refactor:` | `refactor: extract validation logic to separate module` |
+
+#### マージモード（config.yml で設定）
+
+| モード | 動作 | 用途 |
+|-------|------|------|
+| `direct` | 作業開始時のブランチに直接マージ | シンプルな開発、個人作業 |
+| `pr` | PRを作成してレビュー後にマージ | チーム開発、トレーサビリティ重視 |
+
+#### 並列タスクでのworktree分離
+
+- 各Coderは独立したworktreeで作業
+- 同一ファイルの競合を回避
+- 各タスク完了時に独立してマージ
+- 後からマージする側がコンフリクト解決
+
 ### 担当Crew
 - **coder**: コード実装（TDDサイクル適用）
 - **reviewer**: コードレビュー
@@ -319,25 +378,36 @@ Task("Code Review", prompt_for_reviewer, "general-purpose")
 設計書: {design_document}
 評価基準: {acceptance_criteria}
 
+【Git Worktree設定】
+- task_slug: {task_slug}
+- main_repo_path: {main_repo_path}
+- merge_mode: {merge_mode}
+
+最初に .claude/agents/coder.md を読み、Git Worktree操作プロトコルに従うこと。
+
 【TDD原則】以下のサイクルで実装すること:
 
 実行項目:
-1. 【Red】評価基準からテストを先に作成（失敗を確認）
-2. 【Green】テストが通る最小限の実装
-3. 【Refactor】テスト維持しながらリファクタリング
-4. 全評価基準をカバーするまで繰り返し
+1. worktree作成（.worktree/{task_slug}）
+2. 【Red】評価基準からテストを先に作成（失敗を確認）→ コミット
+3. 【Green】テストが通る最小限の実装 → コミット
+4. 【Refactor】テスト維持しながらリファクタリング → コミット
+5. 全評価基準をカバーするまで繰り返し
+6. worktree完了処理（マージまたはPR作成）
 
 制約:
 - テストを先に書くこと（後付け禁止）
 - 設計書に従うこと
 - 既存コードスタイルに合わせること
 - セキュリティに注意すること
+- TDDの各フェーズでコミットすること
 
 出力形式:
 ## 実装レポート
 ### TDDサイクル実行結果
 ### 実装したファイル
 ### 変更内容
+### コミット履歴
 ### テスト結果（カバレッジ含む）
 ```
 
