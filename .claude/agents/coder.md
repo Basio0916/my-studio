@@ -318,6 +318,9 @@ git branch -d feature/{task_slug}
 ```
 
 #### pr モードの場合（レビュー承認後）
+
+**重要**: PRモードでは、PR作成後にマージを待機する。worktreeは削除しない。
+
 ```bash
 # リモートにプッシュ
 git push -u origin feature/{task_slug}
@@ -334,8 +337,46 @@ gh pr create --title "feat: {task_slug}" --body "## Summary
 - 承認ステータス: {承認/条件付き承認}
 "
 
-# worktree削除（ブランチは残す）
-git worktree remove .worktree/{task_slug}
+# ⚠️ worktreeは削除しない（マージ待ち状態）
+# progress.yml のステータスを pending_merge に更新
+```
+
+**PR作成後の終了処理**:
+1. progress.yml のタスクステータスを `pending_merge` に更新
+2. PR URLを記録
+3. 以下のメッセージを出力して終了:
+
+```
+📋 PR作成完了: {PR_URL}
+
+タスクは pending_merge 状態です。
+人間によるレビュー・マージ後に以下を実行してください:
+  /my-studio:resume
+
+マージ後の処理:
+- worktree削除
+- ステータスを completed に更新
+```
+
+#### pr モードの後処理（マージ後に実行）
+
+`/my-studio:resume` で再開時、pending_merge 状態のタスクに対して以下を実行:
+
+```bash
+# 1. PRがマージされたか確認
+gh pr view {PR_NUMBER} --json state
+
+# 2. マージ済みの場合のみ後処理
+if state == "MERGED":
+    # worktree削除
+    git worktree remove .worktree/{task_slug}
+
+    # ブランチ削除（リモートは gh pr merge で削除済み）
+    git branch -d feature/{task_slug}
+
+    # progress.yml 更新
+    tasks[{task_id}].status = "completed"
+    tasks[{task_id}].merged = true
 ```
 
 ### 4. ディレクトリ構造

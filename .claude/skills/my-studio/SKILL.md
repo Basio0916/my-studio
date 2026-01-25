@@ -106,9 +106,11 @@ tasks:  # 設計フェーズ後に追加
   - id: T-01
     name: "タスク名"
     slug: "task-slug"  # タスクを要約したslug（ブランチ名に使用）
-    status: completed
+    status: completed  # not_started | in_progress | pending_merge | completed
     branch: "feature/task-slug"  # 作業ブランチ名
-    merged: true  # マージ済みか（directモードの場合）
+    merged: true  # マージ済みか
+    pr_url: ""  # PRモード時のPR URL（pending_merge状態で設定）
+    merged_at: ""  # マージ日時（completed時に設定）
     dependencies: []
     parallel: true
 
@@ -643,22 +645,32 @@ Coderは自分のタスク完了時に以下を実行：
 ```
 # 1. Worktree完了処理（coder.md の Git Worktree操作プロトコル参照）
 #    - merge_mode に応じてマージまたはPR作成
-#    - worktree削除
 
 # 2. progress.yml 更新
 #    - specs/{slug}/progress.yml のパス
 #    - 自分のタスクID（例: T-01）とslug
 
-# coder 側で実行される処理:
-# 1. worktree完了処理（マージまたはPR作成）
-# 2. Read("specs/{slug}/progress.yml")
-# 3. tasks[{task_id}].status = "completed"
-# 4. tasks[{task_id}].branch = "feature/{task_slug}"
-# 5. tasks[{task_id}].merged = true/false (merge_modeによる)
-# 6. updated_at = "{ISO8601_timestamp}"
-# 7. Write("specs/{slug}/progress.yml", updated_progress)
+# === direct モードの場合 ===
+# 1. worktree完了処理（マージ → worktree削除）
+# 2. tasks[{task_id}].status = "completed"
+# 3. tasks[{task_id}].merged = true
 
-# 復帰時は tasks[].status を見て未完了タスクから再開
+# === pr モードの場合 ===
+# 1. PR作成（worktreeは削除しない）
+# 2. tasks[{task_id}].status = "pending_merge"
+# 3. tasks[{task_id}].pr_url = "{PR_URL}"
+# 4. 終了メッセージ出力:
+#    「PR作成完了。マージ後に /my-studio:resume を実行してください」
+#
+# マージ後に /my-studio:resume で再開すると:
+# 1. pending_merge 状態のタスクを検出
+# 2. gh pr view でマージ状態を確認
+# 3. マージ済みなら worktree削除 & status = "completed"
+
+# 復帰時は tasks[].status を見て:
+# - pending_merge: マージ確認後に後処理
+# - in_progress: 作業途中から再開
+# - pending: 未開始タスクを開始
 ```
 
 ---
