@@ -460,7 +460,31 @@ Read tool で templates/design-report.md を読み込む
 
 ### 4. Phase 3: Implementation（実装）の実行手順
 
-**並列化判断**: Phase 2 のタスク分割計画に基づいて並列実行を決定
+**重要**: 実装フェーズは「分析 → 確認 → 実装」の流れで実行する
+
+```
+┌─────────────────────────────────────────────────────┐
+│  実装フェーズのフロー                                │
+├─────────────────────────────────────────────────────┤
+│                                                     │
+│  Step 0: 実装前分析                                 │
+│  │  impl-analyzer で全タスクを一括分析              │
+│  │  曖昧な点・要確認事項を洗い出し                  │
+│  ↓                                                  │
+│  【要確認事項あり？】                               │
+│  │  Yes → Step 1 へ                                │
+│  │  No  → Step 2 へスキップ                        │
+│  ↓                                                  │
+│  Step 1: 確認 & ドキュメント更新                    │
+│  │  Director が AskUserQuestion で Owner に一括確認 │
+│  │  確認結果を design.md に追記                    │
+│  ↓                                                  │
+│  Step 2: 本実装（並列実行可能）                     │
+│  │  Coder を並列起動                               │
+│  │  TDDサイクルで実装                              │
+│                                                     │
+└─────────────────────────────────────────────────────┘
+```
 
 **Git Worktree準備**: config.yml の `git.merge_mode` を確認
 ```
@@ -469,13 +493,111 @@ merge_mode = config.git.merge_mode  # "direct" または "pr"
 main_repo_path = pwd()  # 現在のリポジトリパス
 ```
 
-**Step 1a**: 並列化可能な場合（同一メッセージで複数Taskを起動）
+---
+
+#### Step 0: 実装前分析（impl-analyzer）
+
+全タスクの設計書を一括分析し、曖昧な点を洗い出す。
+
 ```
-# 例: T-01(user-registration)とT-03(api-validation)が並列化可能な場合
+Task("Pre-Implementation Analysis", "
+【最初に実行すること】
+Read tool で .claude/agents/impl-analyzer.md を読み込み、出力フォーマットを確認
+
+【タスク一覧】
+以下の全タスクについて、設計書を分析してください：
+
+| ID | タスク名 | slug |
+|----|---------|------|
+| T-01 | {タスク名} | user-registration |
+| T-02 | {タスク名} | auth-handler |
+| T-03 | {タスク名} | api-validation |
+| T-04 | {タスク名} | error-handling |
+
+【設計書】
+{design_document の内容}
+
+【評価基準】
+{acceptance_criteria の内容}
+
+【指示】
+1. 各タスクの設計書を分析
+2. 実装に必要な情報が十分か確認
+3. 曖昧な点・判断が必要な点を【要確認事項】としてリストアップ
+4. 確認不要で実装可能なタスクも明記
+
+※分析のみ、実装は行わない
+", "impl-analyzer")
+```
+
+**分析結果の確認**:
+```
+# impl-analyzer の結果を確認
+if "【要確認事項】" in analysis_result:
+    # Step 1 へ進む
+else:
+    # Step 2 へスキップ
+```
+
+---
+
+#### Step 1: 確認 & ドキュメント更新（要確認事項がある場合のみ）
+
+**Step 1-1**: Ownerに一括確認
+```
+# 要確認事項がある場合、AskUserQuestionで確認
+AskUserQuestion({
+  questions: [
+    {
+      question: "{確認事項1のタイトル}: {選択肢の説明}",
+      header: "実装確認",
+      options: [
+        { label: "選択肢A", description: "{選択肢Aの詳細}" },
+        { label: "選択肢B", description: "{選択肢Bの詳細}" }
+      ],
+      multiSelect: false
+    },
+    // 最大4つまで。5つ以上ある場合は複数回に分けて質問
+  ]
+})
+```
+
+**Step 1-2**: 設計書に確認結果を追記
+```
+# specs/{slug}/design.md に「実装詳細」セクションを追記
+Read("specs/{slug}/design.md")
+↓
+# 末尾に追記
+append_content = """
+
+## 実装詳細（実装フェーズで追記）
+
+### 確認事項の解決
+
+| 確認事項 | 決定内容 | 理由 |
+|---------|---------|------|
+| {確認事項1} | {決定内容} | Ownerの指示 |
+| {確認事項2} | {決定内容} | Ownerの指示 |
+
+### 実装時の注意事項
+- {決定に基づく実装上の注意点}
+"""
+↓
+Write("specs/{slug}/design.md", updated_content)
+```
+
+---
+
+#### Step 2: 本実装フェーズ
+
+**Step 2-1**: Coderを並列起動
+```
+# 例: T-01とT-03を並列で実装
 Task("Implementation T-01", "
 【最初に実行すること】
 1. Read tool で .claude/skills/my-studio/templates/impl-report.md を読み込む
 2. Read tool で .claude/agents/coder.md を読み込み、Git Worktree操作プロトコルを確認
+3. Read tool で specs/{slug}/design.md を読み込み（実装詳細セクション含む）
 
 【Git Worktree設定】
 - task_slug: user-registration
@@ -501,43 +623,20 @@ TDDサイクルの各フェーズでコミットを行うこと。
 ", "coder")
 
 Task("Implementation T-03", "
-【最初に実行すること】
-1. Read tool で .claude/skills/my-studio/templates/impl-report.md を読み込む
-2. Read tool で .claude/agents/coder.md を読み込み、Git Worktree操作プロトコルを確認
-
-【Git Worktree設定】
-- task_slug: api-validation
-- main_repo_path: {main_repo_path}
-- merge_mode: {merge_mode}
-
-worktree作成後、作業ディレクトリで実装を行うこと。
-TDDサイクルの各フェーズでコミットを行うこと。
-
-【タスク】
-[タスクT-03の内容]を実装してください。
-
-【出力形式 - 重要】
-読み込んだテンプレートの「2. Coder実装詳細」セクションの構造に従い、以下を出力：
-- 対象タスク: T-03 (api-validation)
-- 2.1 主要な実装ポイント
-- 2.2 使用した技術・ライブラリ（テーブル形式）
-- 2.3 テストコード（テーブル形式）
-- 2.4 セキュリティ考慮事項
-- 変更ファイル一覧（ファイル、変更タイプ、変更内容のテーブル）
-- コミット履歴（TDDサイクルのコミット一覧）
-- 設計からの変更点（ある場合）
+...同様...
 ", "coder")
 ```
 
-**Step 1b**: 依存関係がある場合（順次実行）
+**Step 2-2**: 依存関係がある場合（順次実行）
 ```
 # T-02はT-01完了後に実行
-Task("Implementation T-02", "[タスクT-02の内容]を実装してください。
+Task("Implementation T-02", "
+[タスクT-02の内容]を実装してください。
 前提: T-01の実装結果
-...", "general-purpose")
+...", "coder")
 ```
 
-**Step 1c**: 各タスク完了時の処理【重要】
+**Step 2-3**: 各タスク完了時の処理【重要】
 
 Coderは自分のタスク完了時に以下を実行：
 
@@ -562,7 +661,9 @@ Coderは自分のタスク完了時に以下を実行：
 # 復帰時は tasks[].status を見て未完了タスクから再開
 ```
 
-**Step 2**: 全実装完了後、Reviewerを起動
+---
+
+**Step 3**: 全実装完了後、Reviewerを起動
 ```
 Task("Code Review", "
 【最初に実行すること】
@@ -584,7 +685,7 @@ Task("Code Review", "
 ", "reviewer")
 ```
 
-**Step 3**: 結果を統合
+**Step 4**: 結果を統合
 ```
 Read tool で templates/impl-report.md を読み込む
 ↓

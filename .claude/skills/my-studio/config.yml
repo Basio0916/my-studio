@@ -146,6 +146,13 @@ crew:
       - Glob
       - Grep
 
+  impl-analyzer:
+    description: "実装前分析専門（設計書の曖昧点洗い出し）"
+    tools:
+      - Read
+      - Glob
+      - Grep
+
   reviewer:
     description: "コードレビュー・品質チェック専門"
     tools:
